@@ -18,3 +18,7 @@ fp-info-cache
 *.dsn
 *.ses
 *.zip
+*.kicad_prl
+*.lck
+*.kicad_pro.lck
+*MQ4_Kicad_backup_20261115
