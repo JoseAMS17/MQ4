@@ -22746,8 +22746,8 @@
 			)
 		)
 	)
-	(gr_text "WS2812B-MINI-V3J"
-		(at 46.1 146.575 90)
+	(gr_text "WS2812D"
+		(at 46.225 150.65 90)
 		(layer "F.SilkS")
 		(uuid "b64858c4-6b59-4694-879f-9525a0615d3f")
 		(effects
