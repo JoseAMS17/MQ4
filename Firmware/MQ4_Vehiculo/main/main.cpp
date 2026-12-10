@@ -7,7 +7,8 @@
  *     mq4_protocolo.h: el receptor de 433 MHz (J5 -> GPIO8) o ESP-NOW (radio Wi-Fi
  *     integrada del ESP32-C3, sin modulo externo).
  *   - Mueve los cuatro motores con los DRV8871: dos canales, izquierdo y derecho,
- *     con PWM de 20 kHz y 10 bits.
+ *     con PWM de 20 kHz y 10 bits. Los motores son de 3 V y la bateria de 4 x 18650
+ *     (14,8 V), asi que el PWM se limita a ~18 % para no pasar de 3 V en el motor.
  *   - Si deja de recibir tramas validas durante 500 ms, para los motores y no vuelve
  *     a arrancar hasta que el control mande la palanca al centro (RF-07).
  *   - Gobierna los cuatro LED WS2812D (GPIO7), el buzzer (GPIO4) y el HC-SR04
@@ -56,8 +57,14 @@ static const char *TAG = "MQ4";
 #define PWM_FREQ_HZ        20000   /* RF-03: fuera del rango audible            */
 #define PWM_BITS           LEDC_TIMER_10_BIT
 #define PWM_MAX            1023
-#define DUTY_MIN_PCT       10      /* RF-03: rango de ciclo de trabajo 10 %..95 % */
-#define DUTY_MAX_PCT       95
+/* Motores de 3 V alimentados con la bateria de 4 x 18650 en serie (hasta 16,8 V):
+ * el PWM se limita para que la tension media en el motor no pase de MOTOR_MV.
+ * Con la bateria llena el maximo queda en 3000 / 16800 = 18 % de ciclo de trabajo.
+ * No subir MOTOR_MV por encima de la tension nominal del motor: se calienta y se quema. */
+#define MOTOR_MV           3000    /* tension nominal de los motores            */
+#define BATERIA_MAX_MV     16800   /* 4 celdas de 4,2 V con la carga llena      */
+#define DUTY_MAX           ((uint32_t)PWM_MAX * MOTOR_MV / BATERIA_MAX_MV)  /* 182 */
+#define DUTY_MIN           (DUTY_MAX / 3)  /* ~1 V: lo justo para que arranque  */
 #define ZONA_MUERTA        8       /* |comando| menor que esto se toma como 0  */
 
 #define PERIODO_CONTROL_MS 20      /* lazo de control a 50 Hz                  */
@@ -120,14 +127,14 @@ static void pwm_poner(int ch, uint32_t duty)
 }
 
 /* --------------------------------------------------------------- motores */
-/* Convierte -100..100 en el ciclo de trabajo de 10 bits, respetando 10 %..95 % */
+/* Convierte -100..100 en el ciclo de trabajo de 10 bits, entre DUTY_MIN y DUTY_MAX.
+ * Con la palanca a fondo los motores reciben, en promedio, MOTOR_MV como maximo. */
 static uint32_t a_duty(int v)
 {
     v = abs(v);
     if (v < ZONA_MUERTA) return 0;
     if (v > 100) v = 100;
-    int pct = DUTY_MIN_PCT + (v * (DUTY_MAX_PCT - DUTY_MIN_PCT)) / 100;
-    return (uint32_t)(pct * PWM_MAX / 100);
+    return (uint32_t)(DUTY_MIN + (v * (DUTY_MAX - DUTY_MIN)) / 100);
 }
 
 /* Un lado del carro (dos DRV8871 en paralelo). Tabla de verdad del apartado 2.1:

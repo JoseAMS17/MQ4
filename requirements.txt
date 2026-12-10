@@ -52,7 +52,10 @@ HARDWARE DEL VEHICULO (placa MQ4)
                     (radio Wi-Fi integrada del ESP32-C3, sin módulo)
   USB               USB-C (programación y 5 V) con protección USBLC6
   Expansión         J9: 3.3 V, 5 V, I2C (SDA/SCL) y GPIO2
-  Batería           Entrada J6 (VBAT). Mínimo 6.5 V, máximo 18 V, nominal 12 V
+  Batería           4 celdas de litio 18650 (3,7 V) en serie, entrada J6 (VBAT).
+                    14,8 V nominal, de 12 V a 16,8 V según la carga
+  Motores           4 motores de 3 V. El firmware limita el PWM a ~18 %
+                    (MOTOR_MV) para no pasar de 3 V de media en el motor
   Motores           Conectores J1 a J4
                       M1 delantero izquierdo (J3)   M2 delantero derecho (J1)
                       M3 trasero izquierdo  (J4)   M4 trasero derecho  (J2)
@@ -106,7 +109,6 @@ PENDIENTES CONOCIDOS
 ------------------------------------------------------------------------------
   [ ] Receptor de 433 MHz (solo enlace RF): J5 da 5 V y su salida entra directo a GPIO8 (solo
       admite 3.3 V). Usar un receptor de 3.3 V (RXB6) o agregar un divisor.
-  [ ] Batería: confirmar cuál se usará. 4 x AA no llega a los 6.5 V del DRV8871.
   [ ] Medir motor (tensión, corriente de marcha y de arranque) y alcance real.
   [ ] Volver a exportar production/bom.csv: todavía lista LED WS2812B-MINI.
   [ ] ERS: correo del docente, firmas y cifras marcadas PRELIMINAR.
