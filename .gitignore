@@ -22,3 +22,6 @@ fp-info-cache
 *.lck
 *.kicad_pro.lck
 *MQ4_Kicad_backup_20261115
+
+# Archivos de bloqueo de Word
+~$*

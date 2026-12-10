@@ -1,0 +1,107 @@
+==============================================================================
+  MQ4 - CARRITO A CONTROL REMOTO
+  Instituto Tecnologico de Las Americas (ITLA) - Electiva
+  Docente: Carlos Antonio Pichardo Viuque
+==============================================================================
+
+INTEGRANTES
+------------------------------------------------------------------------------
+  Nombre                                Matricula     Rol
+  José Alejandro Matos Sánchez          2019-8955     Dirigente del grupo, líder de proyecto y firmware
+  Junior Alexandro Castillo             __________    Encargado de electrónica (esquemáticos y PCB)
+  Haniel García                         2024-0699     Mecánica, chasis y montaje
+  José Javier Pacheco                   __________    Mecánica, chasis y montaje
+  Olfanny Naomi Moreno Rodríguez        __________    Documentación, pruebas y presupuesto
+
+
+QUE ES EL PROYECTO
+------------------------------------------------------------------------------
+  Carrito de cuatro ruedas manejado a distancia con un control remoto propio
+  por radiofrecuencia de 433 MHz. Demuestra los tres temas de la asignatura:
+  electrónica de potencia, PWM y puente H. El entregable principal es la placa
+  (PCB) diseñada, fabricada y soldada por el equipo.
+
+
+ESTRUCTURA DEL REPOSITORIO
+------------------------------------------------------------------------------
+  Datasheets/      Hojas de datos (DRV8871, AP63205, TPS63020, WS2812B, buzzer)
+  Documentacion/   ERS IEEE-830, Manual de uso, levantamiento de requisitos
+  Firmware/        Código del vehículo y del control remoto (ESP-IDF)
+  Freecad/         Modelo de la caja (Rugged box)
+  MQ4_Kicad/       Proyecto KiCad: esquemáticos, PCB y archivos de fabricación
+
+
+SOFTWARE NECESARIO
+------------------------------------------------------------------------------
+  - Visual Studio Code con la extensión Espressif IDF
+  - ESP-IDF v6.0.2 (destino esp32c3)
+  - KiCad 10 (esquemáticos y PCB)
+  - FreeCAD 1.1 (caja y piezas mecánicas)
+  - Git (repositorio https://github.com/JoseAMS17/MQ4)
+
+
+HARDWARE DEL VEHICULO (placa MQ4)
+------------------------------------------------------------------------------
+  Microcontrolador  ESP32-C3-WROOM-02 (RISC-V 160 MHz, lógica de 3.3 V)
+  Puentes H         4 x DRV8871, uno por motor, límite de 2 A (ILIM = 32 kΩ)
+  Regulación        AP63205 (buck a 5 V) + LD1117 (lineal a 3.3 V)
+  Luces             4 x LED RGB WS2812D-F8 (montaje pasante, sobre las ruedas)
+  Sonido            Buzzer pasivo con transistor MMBT3904
+  Sensor            HC-SR04 (ultrasónico, frontal)
+  Radio             Receptor de 433 MHz en el conector J5
+  USB               USB-C (programación y 5 V) con protección USBLC6
+  Expansión         J9: 3.3 V, 5 V, I2C (SDA/SCL) y GPIO2
+  Batería           Entrada J6 (VBAT). Mínimo 6.5 V, máximo 18 V, nominal 12 V
+  Motores           Conectores J1 a J4
+                      M1 delantero izquierdo (J3)   M2 delantero derecho (J1)
+                      M3 trasero izquierdo  (J4)   M4 trasero derecho  (J2)
+
+
+ASIGNACION DE PINES DEL ESP32-C3 (vehículo)
+------------------------------------------------------------------------------
+  GPIO3   IN1 motores izquierdos (M1, M3)
+  GPIO10  IN2 motores izquierdos (M1, M3)
+  GPIO0   IN1 motores derechos   (M2, M4)
+  GPIO1   IN2 motores derechos   (M2, M4)
+  GPIO4   Buzzer
+  GPIO5   Echo del HC-SR04 (divisor 1 kΩ / 1.8 kΩ)
+  GPIO6   Trig del HC-SR04
+  GPIO7   Datos de los LED WS2812D
+  GPIO8   Datos del receptor de 433 MHz
+  GPIO9   Botón BOOT (SW1)
+  EN      Botón de reinicio (SW2)
+  GPIO18/19  USB D-/D+
+  GPIO20/21  I2C SCL/SDA (expansión J9)
+
+
+CONTROL REMOTO
+------------------------------------------------------------------------------
+  - Placa de desarrollo ESP32-C3 (ESP32-C3-DevKitM-1 o similar)
+  - Transmisor de 433 MHz FS1000A: DATA -> GPIO4, VCC -> 5 V
+    Antena de 17.3 cm
+  - Joystick de dos ejes: VRy -> GPIO0, VRx -> GPIO1, SW (claxon) -> GPIO5
+  - Pulsador de luces -> GPIO6, pulsador de freno -> GPIO7 (contra GND)
+  - Alimentación: banco de baterías USB de 5 V
+
+
+COMPILAR Y CARGAR EL FIRMWARE
+------------------------------------------------------------------------------
+  1. Abrir en VS Code la carpeta Firmware/MQ4_Vehiculo o Firmware/MQ4_Control.
+  2. Elegir el destino esp32c3 y el puerto COM en la barra inferior.
+  3. Build, Flash y Monitor.
+     En la terminal de ESP-IDF:  idf.py set-target esp32c3
+                                 idf.py build
+                                 idf.py -p COMx flash monitor
+  4. Si no entra en programación: mantener BOOT, pulsar EN y soltar BOOT.
+
+
+PENDIENTES CONOCIDOS
+------------------------------------------------------------------------------
+  [ ] Receptor de 433 MHz: J5 da 5 V y su salida entra directo a GPIO8 (solo
+      admite 3.3 V). Usar un receptor de 3.3 V (RXB6) o agregar un divisor.
+  [ ] Batería: confirmar cuál se usará. 4 x AA no llega a los 6.5 V del DRV8871.
+  [ ] Nivel de batería (RF-11): la placa no tiene divisor de VBAT a un pin ADC.
+  [ ] Medir motor (tensión, corriente de marcha y de arranque) y alcance real.
+  [ ] Volver a exportar production/bom.csv: todavía lista LED WS2812B-MINI.
+  [ ] ERS: correo del docente, firmas y cifras marcadas PRELIMINAR.
+  [ ] Completar las matrículas que faltan arriba.
