@@ -10,7 +10,7 @@ INTEGRANTES
   José Alejandro Matos Sánchez          2019-8955     Dirigente del grupo, líder de proyecto y firmware
   Junior Alexandro Castillo             __________    Encargado de electrónica (esquemáticos y PCB)
   Haniel García                         2024-0699     Mecánica, chasis y montaje
-  José Javier Pacheco                   __________    Mecánica, chasis y montaje
+  José Javier Pacheco                   2021-0276    Mecánica, chasis y montaje
   Olfanny Naomi Moreno Rodríguez        __________    Documentación, pruebas y presupuesto
 
 
