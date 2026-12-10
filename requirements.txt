@@ -17,7 +17,7 @@ INTEGRANTES
 QUE ES EL PROYECTO
 ------------------------------------------------------------------------------
   Carrito de cuatro ruedas manejado a distancia con un control remoto propio
-  por radiofrecuencia de 433 MHz. Demuestra los tres temas de la asignatura:
+  por módulo RF de 433 MHz o por ESP-NOW (se elige en el firmware). Demuestra los tres temas de la asignatura:
   electrónica de potencia, PWM y puente H. El entregable principal es la placa
   (PCB) diseñada, fabricada y soldada por el equipo.
 
@@ -48,7 +48,8 @@ HARDWARE DEL VEHICULO (placa MQ4)
   Luces             4 x LED RGB WS2812D-F8 (montaje pasante, sobre las ruedas)
   Sonido            Buzzer pasivo con transistor MMBT3904
   Sensor            HC-SR04 (ultrasónico, frontal)
-  Radio             Receptor de 433 MHz en el conector J5
+  Enlace            Módulo RF de 433 MHz (receptor en J5) o ESP-NOW
+                    (radio Wi-Fi integrada del ESP32-C3, sin módulo)
   USB               USB-C (programación y 5 V) con protección USBLC6
   Expansión         J9: 3.3 V, 5 V, I2C (SDA/SCL) y GPIO2
   Batería           Entrada J6 (VBAT). Mínimo 6.5 V, máximo 18 V, nominal 12 V
@@ -67,7 +68,7 @@ ASIGNACION DE PINES DEL ESP32-C3 (vehículo)
   GPIO5   Echo del HC-SR04 (divisor 1 kΩ / 1.8 kΩ)
   GPIO6   Trig del HC-SR04
   GPIO7   Datos de los LED WS2812D
-  GPIO8   Datos del receptor de 433 MHz
+  GPIO8   Datos del receptor de 433 MHz (solo con el enlace RF)
   GPIO9   Botón BOOT (SW1)
   EN      Botón de reinicio (SW2)
   GPIO18/19  USB D-/D+
@@ -78,7 +79,13 @@ CONTROL REMOTO
 ------------------------------------------------------------------------------
   - Placa de desarrollo ESP32-C3 (ESP32-C3-DevKitM-1 o similar)
   - Transmisor de 433 MHz FS1000A: DATA -> GPIO4, VCC -> 5 V
-    Antena de 17.3 cm
+    Antena de 17.3 cm (solo con el enlace RF; con ESP-NOW no hace falta)
+
+  Enlace: se elige con MQ4_ENLACE en
+  Firmware/components/mq4_protocolo/include/mq4_protocolo.h
+    MQ4_ENLACE_ESPNOW  ESP-NOW (por defecto)
+    MQ4_ENLACE_RF433   Módulo RF de 433 MHz
+  Después de cambiarlo, compilar y cargar los dos proyectos.
   - Joystick de dos ejes: VRy -> GPIO0, VRx -> GPIO1, SW (claxon) -> GPIO5
   - Pulsador de luces -> GPIO6, pulsador de freno -> GPIO7 (contra GND)
   - Alimentación: banco de baterías USB de 5 V
@@ -97,10 +104,9 @@ COMPILAR Y CARGAR EL FIRMWARE
 
 PENDIENTES CONOCIDOS
 ------------------------------------------------------------------------------
-  [ ] Receptor de 433 MHz: J5 da 5 V y su salida entra directo a GPIO8 (solo
+  [ ] Receptor de 433 MHz (solo enlace RF): J5 da 5 V y su salida entra directo a GPIO8 (solo
       admite 3.3 V). Usar un receptor de 3.3 V (RXB6) o agregar un divisor.
   [ ] Batería: confirmar cuál se usará. 4 x AA no llega a los 6.5 V del DRV8871.
-  [ ] Nivel de batería (RF-11): la placa no tiene divisor de VBAT a un pin ADC.
   [ ] Medir motor (tensión, corriente de marcha y de arranque) y alcance real.
   [ ] Volver a exportar production/bom.csv: todavía lista LED WS2812B-MINI.
   [ ] ERS: correo del docente, firmas y cifras marcadas PRELIMINAR.

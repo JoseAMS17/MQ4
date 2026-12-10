@@ -1,10 +1,20 @@
 /*
- * mq4_protocolo.h - Protocolo del enlace de 433 MHz entre el control remoto y el MQ4.
+ * mq4_protocolo.h - Protocolo del enlace entre el control remoto y el MQ4.
  *
  * Lo comparten los dos proyectos (MQ4_Control y MQ4_Vehiculo). Cualquier cambio aqui
  * se aplica a los dos lados a la vez, asi que no pueden quedar desincronizados.
  *
- * Modulacion: OOK (encendido/apagado de la portadora), codificada por ancho de pulso.
+ * El enlace puede ir por uno de dos medios, elegido con MQ4_ENLACE (mas abajo):
+ *
+ *   MQ4_ENLACE_RF433   Modulo de radio de 433 MHz: transmisor FS1000A en el control
+ *                      y receptor en el conector J5 de la placa (GPIO8).
+ *   MQ4_ENLACE_ESPNOW  ESP-NOW: la radio Wi-Fi integrada de los dos ESP32-C3, sin
+ *                      modulo externo. La trama viaja como un paquete de difusion.
+ *
+ * En los dos casos la trama de datos es la misma (5 bytes, descrita abajo).
+ *
+ * Formato en el aire con RF433 - OOK (encendido/apagado de la portadora),
+ * codificada por ancho de pulso:
  *
  *   Preambulo : 8 pulsos de 500 us en alto + 500 us en bajo (estabiliza el AGC del receptor)
  *   Sincronia : el ultimo bajo del preambulo se alarga a 4000 us
@@ -18,7 +28,8 @@
  *   Byte 3  Botones: bit0 luces, bit1 claxon, bit2 freno
  *   Byte 4  CRC-8 (polinomio 0x07) de los bytes 0 a 3
  *
- * Una trama dura unos 62 ms y el control la repite cada ~80 ms (unas 12 por segundo).
+ * Con RF433 una trama dura unos 62 ms; con ESP-NOW, menos de 1 ms. En los dos casos el
+ * control la repite cada ~80 ms (unas 12 por segundo).
  */
 #pragma once
 
@@ -27,6 +38,16 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* ---------------------------------------------------- seleccion del enlace */
+#define MQ4_ENLACE_RF433    1
+#define MQ4_ENLACE_ESPNOW   2
+
+/* Elegir aqui el medio. Se compila igual en el control y en el vehiculo. */
+#define MQ4_ENLACE          MQ4_ENLACE_ESPNOW
+
+/* Canal Wi-Fi para ESP-NOW (1 a 13). Los dos equipos deben usar el mismo. */
+#define MQ4_CANAL_ESPNOW    1
 
 #define MQ4_ID              0xA7    /* cambiarlo si hay otro MQ4 en la misma aula */
 #define MQ4_TRAMA_BYTES     5

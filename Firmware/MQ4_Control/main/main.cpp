@@ -4,8 +4,10 @@
  *
  * Hardware del control:
  *   - Placa de desarrollo con ESP32-C3 (ESP32-C3-DevKitM-1 o similar).
- *   - Transmisor OOK de 433 MHz (tipo FS1000A): DATA -> GPIO4, VCC -> 5 V, GND.
- *     Antena: cable rigido de 17.3 cm (un cuarto de onda a 433 MHz).
+ *   - Enlace, segun MQ4_ENLACE en mq4_protocolo.h:
+ *       RF433 : transmisor OOK de 433 MHz (tipo FS1000A): DATA -> GPIO4, VCC -> 5 V, GND.
+ *               Antena: cable rigido de 17.3 cm (un cuarto de onda a 433 MHz).
+ *       ESPNOW: no lleva modulo; usa la radio Wi-Fi integrada del ESP32-C3.
  *   - Joystick analogico de dos ejes alimentado a 3.3 V:
  *       VRy (adelante/atras)   -> GPIO0 (ADC1 canal 0)
  *       VRx (izquierda/derecha) -> GPIO1 (ADC1 canal 1)
@@ -15,7 +17,7 @@
  *   Los pulsadores van entre el pin y GND; se usan las resistencias de pull-up internas.
  *
  * Que hace: lee el joystick y los botones, arma la trama de mq4_protocolo.h y la
- * transmite por RMT unas 12 veces por segundo.
+ * transmite unas 12 veces por segundo, por RMT (RF433) o como paquete ESP-NOW.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +30,15 @@
 #include "esp_log.h"
 
 #include "mq4_protocolo.h"
+
+#if MQ4_ENLACE == MQ4_ENLACE_ESPNOW
+#include <string.h>
+#include "esp_wifi.h"
+#include "esp_now.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "nvs_flash.h"
+#endif
 
 static const char *TAG = "MQ4_CTRL";
 
@@ -43,7 +54,8 @@ static const char *TAG = "MQ4_CTRL";
 #define ZONA_MUERTA_ADC     120           /* cuentas alrededor del centro (de 4095) */
 #define PERIODO_TX_MS       80
 
-/* ----------------------------------------------------------- RMT (433 MHz) */
+#if MQ4_ENLACE == MQ4_ENLACE_RF433
+/* ------------------------------------------- Opcion 1: RMT -> FS1000A (433 MHz) */
 static rmt_channel_handle_t s_tx = NULL;
 static rmt_encoder_handle_t s_copia = NULL;
 
@@ -91,6 +103,46 @@ static void tx_enviar(const uint8_t trama[MQ4_TRAMA_BYTES])
     ESP_ERROR_CHECK(rmt_transmit(s_tx, s_copia, s_simbolos, sizeof(s_simbolos), &t));
     rmt_tx_wait_all_done(s_tx, pdMS_TO_TICKS(200));
 }
+
+#else
+/* ------------------------------------- Opcion 2: ESP-NOW (radio Wi-Fi integrada) */
+static const uint8_t DIFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+static void tx_iniciar(void)
+{
+    /* El Wi-Fi necesita la memoria NVS inicializada */
+    esp_err_t r = nvs_flash_init();
+    if (r == ESP_ERR_NVS_NO_FREE_PAGES || r == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        r = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(r);
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));     /* sin conectarse a ninguna red */
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_channel(MQ4_CANAL_ESPNOW, WIFI_SECOND_CHAN_NONE));
+    ESP_ERROR_CHECK(esp_now_init());
+
+    /* Se envia en difusion: el vehiculo filtra por MQ4_ID y CRC */
+    esp_now_peer_info_t peer = {};
+    memcpy(peer.peer_addr, DIFUSION, 6);
+    peer.channel = MQ4_CANAL_ESPNOW;
+    peer.ifidx   = WIFI_IF_STA;
+    peer.encrypt = false;
+    ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+    ESP_LOGI(TAG, "Enlace: ESP-NOW en el canal %d", MQ4_CANAL_ESPNOW);
+}
+
+static void tx_enviar(const uint8_t trama[MQ4_TRAMA_BYTES])
+{
+    esp_now_send(DIFUSION, trama, MQ4_TRAMA_BYTES);
+}
+#endif
 
 /* ------------------------------------------------------------- joystick */
 static adc_oneshot_unit_handle_t s_adc;

@@ -3,7 +3,9 @@
  * Framework: ESP-IDF v6 (extension Espressif IDF de VS Code).
  *
  * Que hace:
- *   - Recibe las tramas del control por el receptor de 433 MHz (J5 -> GPIO8).
+ *   - Recibe las tramas del control por uno de dos enlaces, elegido con MQ4_ENLACE en
+ *     mq4_protocolo.h: el receptor de 433 MHz (J5 -> GPIO8) o ESP-NOW (radio Wi-Fi
+ *     integrada del ESP32-C3, sin modulo externo).
  *   - Mueve los cuatro motores con los DRV8871: dos canales, izquierdo y derecho,
  *     con PWM de 20 kHz y 10 bits.
  *   - Si deja de recibir tramas validas durante 500 ms, para los motores y no vuelve
@@ -28,6 +30,14 @@
 #include "esp_log.h"
 
 #include "mq4_protocolo.h"
+
+#if MQ4_ENLACE == MQ4_ENLACE_ESPNOW
+#include "esp_wifi.h"
+#include "esp_now.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "nvs_flash.h"
+#endif
 
 static const char *TAG = "MQ4";
 
@@ -77,7 +87,6 @@ static void pwm_canal(ledc_channel_t ch, gpio_num_t pin, ledc_timer_t timer)
     c.speed_mode = LEDC_LOW_SPEED_MODE;
     c.channel    = ch;
     c.timer_sel  = timer;
-    c.intr_type  = LEDC_INTR_DISABLE;
     c.duty       = 0;
     c.hpoint     = 0;
     ESP_ERROR_CHECK(ledc_channel_config(&c));
@@ -199,9 +208,12 @@ static void leds_mostrar(void)
     esp_rom_delay_us(300);     /* pausa de reset > 280 us */
 }
 
-/* ------------------------------------------------- receptor de 433 MHz */
-static QueueHandle_t s_cola_rf;
+/* ------------------------------------------- enlace con el control remoto */
+/* Las tramas recibidas, por RF433 o por ESP-NOW, llegan a esta cola */
+static QueueHandle_t s_cola_enlace;
 
+#if MQ4_ENLACE == MQ4_ENLACE_RF433
+/* ---- Opcion 1: receptor de 433 MHz en J5 (GPIO8) */
 typedef struct {
     int64_t ultimo_flanco;
     bool    recibiendo;
@@ -243,14 +255,14 @@ static void rf_isr(void *arg)
     if (++s_rf.n_bits == MQ4_TRAMA_BITS) {
         s_rf.recibiendo = false;
         BaseType_t despertar = pdFALSE;
-        xQueueSendFromISR(s_cola_rf, s_rf.buf, &despertar);
+        xQueueSendFromISR(s_cola_enlace, s_rf.buf, &despertar);
         if (despertar) portYIELD_FROM_ISR();
     }
 }
 
-static void rf_iniciar(void)
+static void enlace_iniciar(void)
 {
-    s_cola_rf = xQueueCreate(4, MQ4_TRAMA_BYTES);
+    s_cola_enlace = xQueueCreate(4, MQ4_TRAMA_BYTES);
 
     gpio_config_t io = {};
     io.pin_bit_mask = 1ULL << PIN_RF;
@@ -262,7 +274,45 @@ static void rf_iniciar(void)
 
     ESP_ERROR_CHECK(gpio_install_isr_service(0));
     ESP_ERROR_CHECK(gpio_isr_handler_add(PIN_RF, rf_isr, NULL));
+    ESP_LOGI(TAG, "Enlace: receptor de 433 MHz en GPIO8");
 }
+
+#else
+/* ---- Opcion 2: ESP-NOW con la radio Wi-Fi integrada (no usa el conector J5) */
+
+/* Lo llama la tarea de Wi-Fi cada vez que llega un paquete ESP-NOW */
+static void espnow_recibido(const esp_now_recv_info_t *info, const uint8_t *datos, int len)
+{
+    if (len != MQ4_TRAMA_BYTES) return;               /* no es una trama del MQ4 */
+    xQueueSend(s_cola_enlace, datos, 0);
+}
+
+static void enlace_iniciar(void)
+{
+    s_cola_enlace = xQueueCreate(4, MQ4_TRAMA_BYTES);
+
+    /* El Wi-Fi necesita la memoria NVS inicializada */
+    esp_err_t r = nvs_flash_init();
+    if (r == ESP_ERR_NVS_NO_FREE_PAGES || r == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        r = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(r);
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));     /* sin conectarse a ninguna red */
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_channel(MQ4_CANAL_ESPNOW, WIFI_SECOND_CHAN_NONE));
+
+    ESP_ERROR_CHECK(esp_now_init());
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(espnow_recibido));
+    ESP_LOGI(TAG, "Enlace: ESP-NOW en el canal %d", MQ4_CANAL_ESPNOW);
+}
+#endif
 
 /* ------------------------------------------------ HC-SR04 (ultrasonido) */
 static volatile float s_distancia_cm = 999.0f;
@@ -319,7 +369,7 @@ static void tarea_control(void *arg)
     for (;;) {
         /* 1. Leer todas las tramas que hayan llegado y quedarse con la ultima valida */
         uint8_t t[MQ4_TRAMA_BYTES];
-        while (xQueueReceive(s_cola_rf, t, 0) == pdTRUE) {
+        while (xQueueReceive(s_cola_enlace, t, 0) == pdTRUE) {
             mq4_comando_t c;
             if (mq4_desempaquetar(t, &c)) {
                 cmd = c;
@@ -416,7 +466,7 @@ extern "C" void app_main(void)
     lado(CH_DER_IN1, CH_DER_IN2, 0, false);
     leds_iniciar();
     leds_mostrar();
-    rf_iniciar();
+    enlace_iniciar();
 
     pitido(80);                                /* listo */
 
